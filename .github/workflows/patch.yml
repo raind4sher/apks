@@ -27,7 +27,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download --repo revanced/revanced-cli --pattern "*.jar" -O revanced-cli.jar
-          gh release download --repo revanced/revanced-patches --pattern "*.rvp" -O patches.rvp
+          RVP_URL=$(curl -s "https://gitlab.com" | grep -oE 'https://[^"]+\.rvp' | head -n 1)
+          curl -L "$RVP_URL" -o patches.rvp
+
 
       - name: Patch APK
         run: |
