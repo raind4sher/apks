@@ -1,32 +1,24 @@
-name: Patch YouTube APK
+name: Build ReVanced YouTube APK
 
 on:
   workflow_dispatch:
-    inputs:
-      apk_url:
-        description: 'Direct download URL to a clean YouTube APK (nodpi)'
-        required: true
-        type: string
 
 jobs:
-  patch:
+  build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '21'
-
-      - name: Download clean YouTube APK
-        run: |
-          curl -L -A "Mozilla/5.0" "${{ github.event.inputs.apk_url }}" -o youtube.apk
+          distribution: temurin
+          java-version: 21
 
       - name: Download latest ReVanced CLI & Patches
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download --repo revanced/revanced-cli --pattern "*.jar" -O revanced-cli.jar --clobber
+          gh release download --repo revanced/revanced-cli --pattern "revanced-cli-*-all.jar" -O revanced-cli.jar --clobber
 
           RVP_URL=$(curl -fsSL "https://api.revanced.app/v5/patches" | jq -r '.download_url')
           if [ -z "$RVP_URL" ] || [ "$RVP_URL" = "null" ]; then
@@ -35,17 +27,40 @@ jobs:
 
           echo "Downloading patches from: $RVP_URL"
           curl -fL "$RVP_URL" -o patches.rvp
-          file patches.rvp
+          unzip -t patches.rvp >/dev/null
 
-      - name: Patch APK
+      - name: Download YouTube APK
         run: |
-          java -jar revanced-cli.jar patch \
-            -bp patches.rvp \
-            -o Patched-YouTube.apk \
-            youtube.apk
+          # 20.26.46 is the newest version that the current patches support
+          # and that APKPure still has as a full APK.
+          curl -fsSL -o apkeep https://github.com/EFForg/apkeep/releases/download/1.1.0/apkeep-x86_64-unknown-linux-gnu
+          chmod +x apkeep
+          ./apkeep -a com.google.android.youtube@20.26.46 -d apk-pure -o 'acknowledge_dangers=true' .
+          mv 'com.google.android.youtube@20.26.46.apk' youtube.apk
 
-      - name: Upload Patched APK
+          file youtube.apk
+          if ! unzip -t youtube.apk >/dev/null 2>&1; then
+            echo "youtube.apk is not a valid APK"; exit 1
+          fi
+
+      - name: Patch YouTube
+        run: |
+          java -jar revanced-cli.jar patch -bp patches.rvp -o Patched-YouTube.apk youtube.apk 2>&1 | tee patch.log
+
+          if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+            echo "The patcher failed"; exit 1
+          fi
+
+          if grep -q 'incompatible with com.google.android.youtube' patch.log; then
+            echo "The patches do not support this YouTube version"
+            grep 'incompatible with com.google.android.youtube' patch.log | head -n 5
+            exit 1
+          fi
+
+          file Patched-YouTube.apk
+
+      - name: Upload patched APK
         uses: actions/upload-artifact@v4
         with:
-          name: Patched-YouTube-APK
+          name: Patched-YouTube
           path: Patched-YouTube.apk
