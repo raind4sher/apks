@@ -26,10 +26,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download --repo revanced/revanced-cli --pattern "*.jar" -O revanced-cli.jar
-          RVP_URL=$(curl -s "https://gitlab.com/ReVanced/revanced-patches.git" | grep -oE 'https://[^"]+\.rvp' | head -n 1)
-          curl -L "$RVP_URL" -o patches.rvp
+          gh release download --repo revanced/revanced-cli --pattern "*.jar" -O revanced-cli.jar --clobber
 
+          RVP_URL=$(curl -fsSL "https://api.revanced.app/v5/patches" | jq -r '.download_url')
+          if [ -z "$RVP_URL" ] || [ "$RVP_URL" = "null" ]; then
+            echo "No patch download URL found"; exit 1
+          fi
+
+          echo "Downloading patches from: $RVP_URL"
+          curl -fL "$RVP_URL" -o patches.rvp
+          file patches.rvp
 
       - name: Patch APK
         run: |
