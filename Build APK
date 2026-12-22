@@ -1,0 +1,43 @@
+name: Patch YouTube APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: 'Direct download URL to a clean YouTube APK (nodpi)'
+        required: true
+        type: string
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Download clean YouTube APK
+        run: |
+          curl -L -A "Mozilla/5.0" "${{ github.event.inputs.apk_url }}" -o youtube.apk
+
+      - name: Download latest ReVanced CLI & Patches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo revanced/revanced-cli --pattern "*.jar" -O revanced-cli.jar
+          gh release download --repo revanced/revanced-patches --pattern "*.rvp" -O patches.rvp
+
+      - name: Patch APK
+        run: |
+          java -jar revanced-cli.jar patch \
+            -bp patches.rvp \
+            -o Patched-YouTube.apk \
+            youtube.apk
+
+      - name: Upload Patched APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Patched-YouTube-APK
+          path: Patched-YouTube.apk
